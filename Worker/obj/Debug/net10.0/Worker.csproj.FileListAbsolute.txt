@@ -18,3 +18,9 @@ D:\Demo\EduSubmit\Worker\obj\Debug\net10.0\refint\Worker.dll
 D:\Demo\EduSubmit\Worker\obj\Debug\net10.0\Worker.pdb
 D:\Demo\EduSubmit\Worker\obj\Debug\net10.0\Worker.genruntimeconfig.cache
 D:\Demo\EduSubmit\Worker\obj\Debug\net10.0\ref\Worker.dll
+D:\Demo\EduSubmit\Worker\bin\Debug\net10.0\appsettings.json
+D:\Demo\EduSubmit\Worker\bin\Debug\net10.0\Microsoft.EntityFrameworkCore.dll
+D:\Demo\EduSubmit\Worker\bin\Debug\net10.0\Microsoft.EntityFrameworkCore.Abstractions.dll
+D:\Demo\EduSubmit\Worker\bin\Debug\net10.0\Microsoft.EntityFrameworkCore.Relational.dll
+D:\Demo\EduSubmit\Worker\bin\Debug\net10.0\MySqlConnector.dll
+D:\Demo\EduSubmit\Worker\bin\Debug\net10.0\Pomelo.EntityFrameworkCore.MySql.dll
