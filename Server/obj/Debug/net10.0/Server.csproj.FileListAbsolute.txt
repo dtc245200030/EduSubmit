@@ -27,9 +27,6 @@ D:\Demo\EduSubmit\Server\obj\Debug\net10.0\rjimswa.dswa.cache.json
 D:\Demo\EduSubmit\Server\obj\Debug\net10.0\rjsmrazor.dswa.cache.json
 D:\Demo\EduSubmit\Server\obj\Debug\net10.0\rjsmcshtml.dswa.cache.json
 D:\Demo\EduSubmit\Server\obj\Debug\net10.0\scopedcss\bundle\Server.styles.css
-D:\Demo\EduSubmit\Server\obj\Debug\net10.0\compressed\wd4e3sxtcj-{0}-5ipweew5fc-5ipweew5fc.gz
-D:\Demo\EduSubmit\Server\obj\Debug\net10.0\compressed\tquv91fran-{0}-5ipweew5fc-5ipweew5fc.gz
-D:\Demo\EduSubmit\Server\obj\Debug\net10.0\compressed\yg9ry753go-{0}-5ipweew5fc-5ipweew5fc.gz
 D:\Demo\EduSubmit\Server\obj\Debug\net10.0\compressed\ql5ywc4w96-{0}-5ipweew5fc-5ipweew5fc.gz
 D:\Demo\EduSubmit\Server\obj\Debug\net10.0\staticwebassets.build.json
 D:\Demo\EduSubmit\Server\obj\Debug\net10.0\staticwebassets.build.json.cache
@@ -48,3 +45,6 @@ D:\Demo\EduSubmit\Server\bin\Debug\net10.0\Microsoft.EntityFrameworkCore.Abstrac
 D:\Demo\EduSubmit\Server\bin\Debug\net10.0\Microsoft.EntityFrameworkCore.Relational.dll
 D:\Demo\EduSubmit\Server\bin\Debug\net10.0\MySqlConnector.dll
 D:\Demo\EduSubmit\Server\bin\Debug\net10.0\Pomelo.EntityFrameworkCore.MySql.dll
+D:\Demo\EduSubmit\Server\obj\Debug\net10.0\compressed\wd4e3sxtcj-{0}-y8w6i339hr-y8w6i339hr.gz
+D:\Demo\EduSubmit\Server\obj\Debug\net10.0\compressed\tquv91fran-{0}-8r4hvh76rp-8r4hvh76rp.gz
+D:\Demo\EduSubmit\Server\obj\Debug\net10.0\compressed\2d401nbmpr-{0}-xv4qwhw2y8-xv4qwhw2y8.gz
