@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="Client/Client.csproj" />
+  <Project Path="NotificationService/NotificationService.csproj" />
   <Project Path="Server/Server.csproj" />
   <Project Path="Shared/Shared.csproj" />
   <Project Path="Worker/Worker.csproj" />

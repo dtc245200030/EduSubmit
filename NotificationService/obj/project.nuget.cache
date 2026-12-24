@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "BN/LiB/QBF4=",
+  "success": true,
+  "projectFilePath": "D:\\Demo\\EduSubmit\\NotificationService\\NotificationService.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\FPT\\.nuget\\packages\\rabbitmq.client\\7.1.2\\rabbitmq.client.7.1.2.nupkg.sha512"
+  ],
+  "logs": []
+}
