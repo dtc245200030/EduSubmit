@@ -3,44 +3,182 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EduSubmit - Nộp bài & Chấm tự động</title>
+    <title>EduSubmit Studio — Enterprise Grading Platform</title>
     <link rel="stylesheet" href="css/style.css">
-    <!-- SignalR JS Client từ CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>📚 EduSubmit</h1>
-            <p class="subtitle">Hệ thống nộp bài & chấm tự động (REST API + RabbitMQ + MySQL + SignalR)</p>
-            <div class="student-bar">
-                <label for="studentId">Sinh viên ID:</label>
-                <input type="number" id="studentId" value="1" min="1">
-                <button id="btnConnect" onclick="connectAndLoad()">Kết nối & Tải dữ liệu</button>
-                <span id="hubStatus" class="badge badge-offline">Chưa kết nối</span>
+    <div class="app-shell">
+        <!-- Left Navigation Rail -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-logo">ES</div>
+                <div class="brand-info">
+                    <span class="brand-name">EduSubmit</span>
+                    <span class="brand-tag">STUDIO v3.0</span>
+                </div>
             </div>
-        </header>
 
-        <main class="grid">
-            <section class="card">
-                <h2>1. Danh sách bài tập & Nộp bài</h2>
-                <div id="assignmentList" class="list"></div>
-                <form id="submitForm" onsubmit="submitAssignment(event)">
-                    <label for="selectedAssignment">Bài tập đã chọn:</label>
-                    <select id="selectedAssignment" required></select>
+            <div class="sidebar-group">
+                <div class="group-title">Workspace</div>
+                <div class="nav-link active">
+                    <span class="nav-indicator"></span>
+                    <span>Nộp bài &amp; Chấm điểm</span>
+                </div>
+            </div>
 
-                    <label for="content">Nội dung bài làm:</label>
-                    <textarea id="content" rows="4" placeholder="Nhập code hoặc nội dung bài làm của bạn..." required></textarea>
+            <div class="sidebar-group">
+                <div class="group-title">Distributed Pipeline</div>
+                <div class="pipeline">
+                    <div class="pipe-step">
+                        <span class="pipe-tag">API</span>
+                        <span>Submission Server</span>
+                    </div>
+                    <div class="pipe-line"></div>
+                    <div class="pipe-step">
+                        <span class="pipe-tag">MQ</span>
+                        <span>RabbitMQ Broker</span>
+                    </div>
+                    <div class="pipe-line"></div>
+                    <div class="pipe-step">
+                        <span class="pipe-tag">WK</span>
+                        <span>Grading Worker</span>
+                    </div>
+                    <div class="pipe-line"></div>
+                    <div class="pipe-step">
+                        <span class="pipe-tag">WS</span>
+                        <span>SignalR Hub</span>
+                    </div>
+                </div>
+            </div>
 
-                    <button type="submit" class="btn-primary">Nộp bài ngay</button>
-                </form>
-            </section>
+            <div class="sidebar-footer">
+                <div class="infra-status">
+                    <span class="status-dot green"></span>
+                    <span>MySQL 8.0 · Connected</span>
+                </div>
+                <div class="infra-status">
+                    <span class="status-dot blue"></span>
+                    <span>AMQP · Port 5672</span>
+                </div>
+            </div>
+        </aside>
 
-            <section class="card">
-                <h2>2. Lịch sử bài nộp (Realtime)</h2>
-                <div id="submissionList" class="list"></div>
-            </section>
-        </main>
+        <!-- Main Workspace -->
+        <div class="main-area">
+            <!-- Top Navigation Bar -->
+            <header class="topbar">
+                <div class="breadcrumb">
+                    <span class="crumb-muted">ICTU · PTUDPT</span>
+                    <span class="crumb-sep">/</span>
+                    <span class="crumb-active">Đề tài 15 · EduSubmit</span>
+                </div>
+
+                <div class="topbar-actions">
+                    <div class="student-box">
+                        <label for="studentId">Sinh viên ID</label>
+                        <input type="number" id="studentId" value="1" min="1">
+                        <button id="btnConnect" type="button" onclick="connectAndLoad()">Kết nối</button>
+                    </div>
+                    <span id="hubStatus" class="badge badge-offline">Chưa kết nối</span>
+                </div>
+            </header>
+
+            <main class="content">
+                <!-- KPI Summary Strip -->
+                <section class="kpi-grid">
+                    <div class="kpi-card">
+                        <span class="kpi-label">Tổng bài nộp</span>
+                        <div class="kpi-value" id="kpiTotal">0</div>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Đang chờ / Chấm</span>
+                        <div class="kpi-value text-amber" id="kpiPending">0</div>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Đã hoàn tất</span>
+                        <div class="kpi-value text-emerald" id="kpiGraded">0</div>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Điểm trung bình</span>
+                        <div class="kpi-value text-blue" id="kpiAvg">—</div>
+                    </div>
+                </section>
+
+                <!-- Split Workspace -->
+                <div class="workspace-grid">
+                    <!-- Left Column -->
+                    <div class="col">
+                        <section class="panel">
+                            <div class="panel-head">
+                                <h2>Danh sách bài tập</h2>
+                                <span class="count-pill" id="assignmentCount">0 bài</span>
+                            </div>
+                            <div id="assignmentList" class="scroll-list list-assignments"></div>
+                        </section>
+
+                        <section class="panel">
+                            <div class="panel-head">
+                                <h2>Trình soạn thảo &amp; Nộp bài</h2>
+                                <span class="mono-tag">Async Publish</span>
+                            </div>
+
+                            <form id="submitForm" onsubmit="submitAssignment(event)">
+                                <div class="field">
+                                    <label for="selectedAssignment">Bài tập đang chọn</label>
+                                    <select id="selectedAssignment" required></select>
+                                </div>
+
+                                <div class="field">
+                                    <label for="content">Nội dung / Mã nguồn</label>
+                                    <div class="editor-shell">
+                                        <div class="editor-bar">
+                                            <div class="window-dots">
+                                                <span class="dot r"></span>
+                                                <span class="dot y"></span>
+                                                <span class="dot g"></span>
+                                            </div>
+                                            <span class="editor-title">Submission.cs</span>
+                                            <span class="editor-mode">C# / Text</span>
+                                        </div>
+                                        <textarea id="content" rows="7" placeholder="// Dán mã nguồn hoặc lời giải của bạn tại đây..." oninput="updateEditorStats()" required></textarea>
+                                        <div class="editor-footer">
+                                            <span id="editorStats">0 dòng · 0 ký tự</span>
+                                            <span>Queue: grading.requested</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button type="submit" id="btnSubmit" class="btn-primary">
+                                    Nộp bài vào hàng đợi chấm
+                                </button>
+                            </form>
+                        </section>
+                    </div>
+
+                    <!-- Right Column -->
+                    <div class="col">
+                        <section class="panel panel-submissions">
+                            <div class="panel-head">
+                                <div class="head-left">
+                                    <h2>Lịch sử nộp bài</h2>
+                                    <span class="live-pill"><span class="live-dot"></span>Realtime</span>
+                                </div>
+                                <div class="head-right">
+                                    <div class="filter-group" id="filterGroup">
+                                        <button type="button" class="filter-btn active" data-filter="ALL" onclick="setFilter('ALL')">Tất cả</button>
+                                        <button type="button" class="filter-btn" data-filter="PENDING" onclick="setFilter('PENDING')">Đang chấm</button>
+                                        <button type="button" class="filter-btn" data-filter="Graded" onclick="setFilter('Graded')">Đã chấm</button>
+                                    </div>
+                                    <button type="button" class="btn-refresh" title="Tải lại" onclick="loadSubmissions()">↻</button>
+                                </div>
+                            </div>
+                            <div id="submissionList" class="scroll-list list-submissions"></div>
+                        </section>
+                    </div>
+                </div>
+            </main>
+        </div>
     </div>
 
     <div id="toast" class="toast hidden"></div>
