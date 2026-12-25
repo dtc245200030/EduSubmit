@@ -1,86 +1,246 @@
-const API_BASE = ""; // Cùng origin với Server
+const API_BASE = "";
 const NOTIFICATION_HUB_URL = "http://localhost:5002/hubs/notifications";
 
 let connection = null;
 let currentStudentId = 1;
+let selectedAssignmentId = null;
+let submissionsCache = [];
+let currentFilter = "ALL";
+let pollTimer = null;
+
+function escapeHtml(text) {
+    return String(text ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+}
+
+// Đọc field an toàn dù API trả camelCase hay PascalCase
+function pick(obj, ...keys) {
+    for (const k of keys) {
+        if (obj && obj[k] !== undefined && obj[k] !== null) return obj[k];
+    }
+    return null;
+}
+
+function updateEditorStats() {
+    const val = document.getElementById("content").value;
+    const lines = val ? val.split("\n").length : 0;
+    document.getElementById("editorStats").textContent = `${lines} dòng · ${val.length} ký tự`;
+}
 
 async function connectAndLoad() {
-    currentStudentId = parseInt(document.getElementById("studentId").value) || 1;
+    currentStudentId = parseInt(document.getElementById("studentId").value, 10) || 1;
     await loadAssignments();
     await loadSubmissions();
     await connectSignalR();
 }
 
 async function loadAssignments() {
-    const res = await fetch(`${API_BASE}/assignments`);
-    const data = await res.json();
+    try {
+        const res = await fetch(`${API_BASE}/assignments`);
+        const data = await res.json();
 
-    const listEl = document.getElementById("assignmentList");
-    const selectEl = document.getElementById("selectedAssignment");
-    listEl.innerHTML = "";
-    selectEl.innerHTML = "";
+        document.getElementById("assignmentCount").textContent = `${data.length} bài`;
+        const listEl = document.getElementById("assignmentList");
+        const selectEl = document.getElementById("selectedAssignment");
 
-    data.forEach(a => {
-        listEl.innerHTML += `
-            <div class="item">
-                <div class="item-header"><strong>#${a.id} ${a.title}</strong></div>
-                <div style="font-size:13px;color:#4b5563">${a.description ?? ""}</div>
-            </div>`;
-        selectEl.innerHTML += `<option value="${a.id}">#${a.id} - ${a.title}</option>`;
+        if (!data.length) {
+            listEl.innerHTML = `<div class="empty-state">Chưa có bài tập nào trong hệ thống.</div>`;
+            selectEl.innerHTML = "";
+            return;
+        }
+
+        if (!selectedAssignmentId) {
+            selectedAssignmentId = pick(data[0], "id", "Id");
+        }
+
+        listEl.innerHTML = data.map(a => {
+            const id = pick(a, "id", "Id");
+            const title = pick(a, "title", "Title") ?? "";
+            const desc = pick(a, "description", "Description") ?? "";
+            return `
+                <div class="item ${id === selectedAssignmentId ? "selected" : ""}" onclick="selectAssignment(${id})">
+                    <div class="item-title">#${id} · ${escapeHtml(title)}</div>
+                    <div class="item-desc">${escapeHtml(desc)}</div>
+                </div>
+            `;
+        }).join("");
+
+        selectEl.innerHTML = data.map(a => {
+            const id = pick(a, "id", "Id");
+            const title = pick(a, "title", "Title") ?? "";
+            return `<option value="${id}" ${id === selectedAssignmentId ? "selected" : ""}>#${id} — ${escapeHtml(title)}</option>`;
+        }).join("");
+    } catch (err) {
+        console.error("Load assignments error:", err);
+        showToast("Không thể tải danh sách bài tập từ Server.");
+    }
+}
+
+function selectAssignment(id) {
+    selectedAssignmentId = id;
+    document.getElementById("selectedAssignment").value = id;
+    document.querySelectorAll("#assignmentList .item").forEach(el => {
+        el.classList.toggle("selected", el.getAttribute("onclick") === `selectAssignment(${id})`);
     });
 }
 
 async function loadSubmissions() {
-    const res = await fetch(`${API_BASE}/students/${currentStudentId}/submissions`);
-    const data = await res.json();
-    const listEl = document.getElementById("submissionList");
+    try {
+        const res = await fetch(`${API_BASE}/students/${currentStudentId}/submissions`);
+        submissionsCache = await res.json();
+        updateKpis();
+        renderSubmissions();
+        managePolling();
+    } catch (err) {
+        console.error("Load submissions error:", err);
+    }
+}
 
-    if (data.length === 0) {
-        listEl.innerHTML = `<p style="color:#6b7280;font-size:14px;">Chưa có bài nộp nào.</p>`;
+function updateKpis() {
+    const total = submissionsCache.length;
+    const pending = submissionsCache.filter(s => {
+        const st = pick(s, "status", "Status");
+        return st === "Submitted" || st === "Grading";
+    }).length;
+    const graded = submissionsCache.filter(s => pick(s, "score", "Score") !== null);
+
+    document.getElementById("kpiTotal").textContent = total;
+    document.getElementById("kpiPending").textContent = pending;
+    document.getElementById("kpiGraded").textContent = graded.length;
+
+    if (graded.length > 0) {
+        const avg = graded.reduce((sum, s) => sum + Number(pick(s, "score", "Score")), 0) / graded.length;
+        document.getElementById("kpiAvg").textContent = avg.toFixed(2);
+    } else {
+        document.getElementById("kpiAvg").textContent = "—";
+    }
+}
+
+function setFilter(filter) {
+    currentFilter = filter;
+    document.querySelectorAll("#filterGroup .filter-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.filter === filter);
+    });
+    renderSubmissions();
+}
+
+function renderSubmissions() {
+    const listEl = document.getElementById("submissionList");
+    const filtered = submissionsCache.filter(s => {
+        const st = pick(s, "status", "Status");
+        if (currentFilter === "ALL") return true;
+        if (currentFilter === "PENDING") return st === "Submitted" || st === "Grading";
+        return st === currentFilter;
+    });
+
+    if (!filtered.length) {
+        listEl.innerHTML = `<div class="empty-state">Chưa có bài nộp nào ở mục này.</div>`;
         return;
     }
 
-    listEl.innerHTML = data.map(s => `
-        <div class="item" id="sub-${s.id}">
-            <div class="item-header">
-                <strong>Submission #${s.id} (Bài tập #${s.assignmentId})</strong>
-                <span class="badge status-${s.status}">${s.status}</span>
-            </div>
-            <div style="font-size:13px;color:#374151;margin-bottom:4px;">${s.content}</div>
-            ${s.score !== null
-                ? `<div style="font-size:13px;color:#166534;"><strong>Điểm: ${s.score}</strong> — ${s.feedback ?? ""}</div>`
-                : `<div style="font-size:12px;color:#6b7280;">Đang chờ Worker chấm...</div>`}
-        </div>
-    `).join("");
+    listEl.innerHTML = filtered.map(s => {
+        const id = pick(s, "id", "Id");
+        const assignmentId = pick(s, "assignmentId", "AssignmentId");
+        const status = pick(s, "status", "Status") ?? "Submitted";
+        const content = pick(s, "content", "Content") ?? "";
+        const score = pick(s, "score", "Score");
+        const feedback = pick(s, "feedback", "Feedback") ?? "Đã hoàn tất chấm điểm.";
+        const submittedAt = pick(s, "submittedAt", "SubmittedAt");
+        const timeStr = submittedAt ? new Date(submittedAt).toLocaleString("vi-VN") : "";
+
+        // Huy hiệu điểm đổi màu theo mức điểm: <5 đỏ, <8 vàng, >=8 xanh lá
+        let scoreBadge = "";
+        if (score !== null && score !== undefined) {
+            const num = Number(score);
+            const levelClass = num < 5 ? "score-low" : (num < 8 ? "score-mid" : "");
+            scoreBadge = `
+                <div class="score-pill ${levelClass}">
+                    <span class="score-num">${num.toFixed(2)}</span>
+                    <span class="score-max">/10</span>
+                </div>`;
+        }
+
+        const footerHtml = (score !== null && score !== undefined)
+            ? `<span class="sub-feedback">💬 ${escapeHtml(feedback)}</span>`
+            : `<span class="sub-waiting"><span class="spin"></span>Worker đang chấm qua RabbitMQ...</span>`;
+
+        return `
+            <article class="sub-card is-${status}" id="sub-${id}">
+                <div class="sub-top">
+                    <div class="sub-title-group">
+                        <div class="sub-title">Submission #${id} · Bài tập #${assignmentId}</div>
+                        <div class="sub-meta">${timeStr}</div>
+                    </div>
+                    <div class="sub-top-right">
+                        ${scoreBadge}
+                        <span class="badge status-${status}">${status}</span>
+                    </div>
+                </div>
+                <div class="sub-code-wrap">
+                    <div class="sub-code-bar">
+                        <span>submission-${id}.cs</span>
+                        <span>${content.length} ký tự</span>
+                    </div>
+                    <pre class="sub-code">${escapeHtml(content)}</pre>
+                </div>
+                <div class="sub-footer">${footerHtml}</div>
+            </article>
+        `;
+    }).join("");
+}
+
+function managePolling() {
+    const hasPending = submissionsCache.some(s => {
+        const st = pick(s, "status", "Status");
+        return st === "Submitted" || st === "Grading";
+    });
+
+    if (hasPending && !pollTimer) {
+        pollTimer = setInterval(loadSubmissions, 3000);
+    } else if (!hasPending && pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
 }
 
 async function submitAssignment(event) {
     event.preventDefault();
+    const btn = document.getElementById("btnSubmit");
     const assignmentId = document.getElementById("selectedAssignment").value;
     const content = document.getElementById("content").value.trim();
+    if (!content) return;
 
-    const res = await fetch(`${API_BASE}/assignments/${assignmentId}/submissions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId: currentStudentId, content })
-    });
+    btn.disabled = true;
+    try {
+        const res = await fetch(`${API_BASE}/assignments/${assignmentId}/submissions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ studentId: currentStudentId, content })
+        });
 
-    if (res.ok) {
-        const created = await res.json();
-        document.getElementById("content").value = "";
-        showToast(`Đã nộp bài #${created.id} (Trạng thái: ${created.status})`);
-        await loadSubmissions();
-    } else {
-        const err = await res.json();
-        showToast(`Lỗi: ${err.message || "Không thể nộp bài"}`);
+        if (res.ok) {
+            const created = await res.json();
+            const cid = pick(created, "id", "Id");
+            const cst = pick(created, "status", "Status");
+            document.getElementById("content").value = "";
+            updateEditorStats();
+            showToast(`Đã nộp bài #${cid} — Trạng thái: ${cst}`);
+            await loadSubmissions();
+        } else {
+            const err = await res.json();
+            showToast(`Lỗi: ${err.message || "Không thể nộp bài"}`);
+        }
+    } finally {
+        btn.disabled = false;
     }
 }
 
 async function connectSignalR() {
     const statusEl = document.getElementById("hubStatus");
-
     if (connection) {
-        await connection.stop();
+        try { await connection.stop(); } catch {}
     }
 
     connection = new signalR.HubConnectionBuilder()
@@ -89,28 +249,31 @@ async function connectSignalR() {
         .build();
 
     connection.on("SubmissionGraded", async (evt) => {
-        showToast(`✅ Bài #${evt.submissionId} đã chấm xong! Điểm: ${evt.score}`);
+        const sid = pick(evt, "submissionId", "SubmissionId");
+        const sc = pick(evt, "score", "Score");
+        showToast(`✅ Bài #${sid} đã chấm xong! Điểm: ${Number(sc).toFixed(2)}/10`);
         await loadSubmissions();
     });
 
     try {
         await connection.start();
         await connection.invoke("JoinStudentGroup", currentStudentId);
-        statusEl.textContent = `Đã kết nối (SV #${currentStudentId})`;
+        statusEl.textContent = `SignalR · SV #${currentStudentId}`;
         statusEl.className = "badge badge-online";
     } catch (err) {
         console.error(err);
-        statusEl.textContent = "Lỗi kết nối SignalR";
+        statusEl.textContent = "SignalR Offline (Auto-poll)";
         statusEl.className = "badge badge-offline";
     }
 }
 
+let toastTimer = null;
 function showToast(msg) {
     const toast = document.getElementById("toast");
     toast.textContent = msg;
     toast.classList.remove("hidden");
-    setTimeout(() => toast.classList.add("hidden"), 4000);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.add("hidden"), 4000);
 }
 
-// Tự động kết nối khi mở trang
 connectAndLoad();
