@@ -1,0 +1,7 @@
+# Build outputs
+**/bin/
+**/obj/
+
+# Sensitive configs
+**/appsettings.json
+**/appsettings.*.json
