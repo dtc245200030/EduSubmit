@@ -275,5 +275,102 @@ function showToast(msg) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.add("hidden"), 4000);
 }
+let activeDetailId = null;
+
+async function lookupSubmission(event) {
+    event.preventDefault();
+    const id = parseInt(document.getElementById("lookupId").value, 10);
+    if (!id) return;
+    await openSubmissionDetail(id);
+}
+
+async function openSubmissionDetail(id) {
+    activeDetailId = id;
+    const modal = document.getElementById("detailModal");
+    const body = document.getElementById("modalBody");
+    const title = document.getElementById("modalTitle");
+    const refreshBtn = document.getElementById("btnRefreshDetail");
+
+    title.textContent = `Chi tiết bài nộp #${id}`;
+    refreshBtn.onclick = () => openSubmissionDetail(id);
+    modal.classList.remove("hidden");
+    body.innerHTML = `<div class="sub-waiting"><span class="spin"></span>Đang tải từ GET /submissions/${id}...</div>`;
+
+    try {
+        const res = await fetch(`${API_BASE}/submissions/${id}`);
+        if (res.status === 404) {
+            const err = await res.json().catch(() => ({}));
+            body.innerHTML = `<div class="detail-error">❌ ${escapeHtml(err.message || `Không tìm thấy bài nộp #${id}.`)}</div>`;
+            return;
+        }
+        if (!res.ok) {
+            body.innerHTML = `<div class="detail-error">⚠️ Lỗi server (${res.status}) khi lấy thông tin bài nộp #${id}.</div>`;
+            return;
+        }
+
+        const s = await res.json();
+        const status = pick(s, "status", "Status") ?? "Submitted";
+        const assignmentId = pick(s, "assignmentId", "AssignmentId") ?? "—";
+        const studentId = pick(s, "studentId", "StudentId") ?? "—";
+        const content = pick(s, "content", "Content") ?? "";
+        const score = pick(s, "score", "Score");
+        const feedback = pick(s, "feedback", "Feedback") ?? "Chưa có nhận xét từ Worker.";
+        const submittedAt = pick(s, "submittedAt", "SubmittedAt");
+        const timeStr = submittedAt ? new Date(submittedAt).toLocaleString("vi-VN") : "—";
+
+        const stepSubmitted = status === "Submitted" ? "active" : "done";
+        const stepGrading = status === "Grading" ? "active" : (status === "Graded" ? "done" : "");
+        const stepGraded = status === "Graded" ? "done" : "";
+
+        const scoreText = (score !== null && score !== undefined)
+            ? `${Number(score).toFixed(2)} / 10`
+            : "Đang chờ chấm";
+
+        body.innerHTML = `
+            <div class="status-stepper">
+                <div class="step-box ${stepSubmitted}">1. Submitted</div>
+                <div class="step-box ${stepGrading}">2. Grading</div>
+                <div class="step-box ${stepGraded}">3. Graded</div>
+            </div>
+
+            <div class="detail-meta-grid">
+                <div class="detail-kv"><span>Submission ID</span><strong>#${id}</strong></div>
+                <div class="detail-kv"><span>Trạng thái</span><strong>${escapeHtml(status)}</strong></div>
+                <div class="detail-kv"><span>Assignment / Student</span><strong>BT #${assignmentId} · SV #${studentId}</strong></div>
+                <div class="detail-kv"><span>Điểm số</span><strong>${scoreText}</strong></div>
+                <div class="detail-kv" style="grid-column: span 2;"><span>Thời gian nộp</span><strong>${timeStr}</strong></div>
+            </div>
+
+            <div class="sub-code-wrap">
+                <div class="sub-code-bar">
+                    <span>submission-${id}.cs</span>
+                    <span>${content.length} ký tự</span>
+                </div>
+                <pre class="sub-code detail-code">${escapeHtml(content)}</pre>
+            </div>
+
+            <div class="sub-footer">
+                <span class="sub-feedback">💬 ${escapeHtml(feedback)}</span>
+            </div>
+        `;
+    } catch (err) {
+        console.error(err);
+        body.innerHTML = `<div class="detail-error">⚠️ Không thể kết nối tới Server.</div>`;
+    }
+}
+
+function closeDetailModal() {
+    document.getElementById("detailModal").classList.add("hidden");
+    activeDetailId = null;
+}
+
+function handleBackdropClick(event) {
+    if (event.target.id === "detailModal") closeDetailModal();
+}
+
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeDetailModal();
+});
+
 
 connectAndLoad();
