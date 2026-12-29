@@ -159,6 +159,7 @@ Sau đó mở trình duyệt và truy cập: **`http://localhost:5000`**
 | `GET` | `/assignments` | Lấy danh sách toàn bộ bài tập |
 | `GET` | `/students/{studentId}/submissions` | Lấy lịch sử bài nộp & điểm của sinh viên |
 | `POST` | `/assignments/{assignmentId}/submissions` | Nộp bài mới và đẩy yêu cầu chấm vào RabbitMQ |
+| `GET` | `/submissions/{id}` | Xem chi tiết và trạng thái chấm của một bài nộp theo ID |
 | `WS` | `/hubs/notifications` (Port `5002`) | SignalR Hub nhận sự kiện `SubmissionGraded` |
 
 ---
