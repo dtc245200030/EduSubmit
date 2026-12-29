@@ -737,7 +737,216 @@ textarea:focus { outline: none; }
     animation: slideIn 0.2s ease-out;
 }
 
-.hidden { display: none; }
+.hidden { display: none !important;}
+/* Lookup by Submission ID */
+.lookup-box {
+    display: flex;
+    align-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 2px 3px 2px 8px;
+    gap: 4px;
+}
+
+.lookup-box input {
+    width: 72px;
+    border: none;
+    background: transparent;
+    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--text);
+    outline: none;
+}
+
+.btn-lookup {
+    background: var(--blue);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 5px;
+}
+
+.btn-lookup:hover { background: var(--blue-hover); }
+
+.btn-detail {
+    background: var(--surface-2);
+    color: var(--text-2);
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 7px;
+    white-space: nowrap;
+}
+
+.btn-detail:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+    background: var(--blue-soft);
+}
+
+/* Detail Modal */
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 17, 32, 0.58);
+    backdrop-filter: blur(4px);
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    z-index: 90;
+    animation: fadeIn 0.16s ease-out;
+}
+
+.modal-card {
+    width: 100%;
+    max-width: 680px;
+    max-height: 88vh;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.45);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: slideIn 0.18s ease-out;
+}
+
+.modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+}
+
+.modal-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--blue);
+}
+
+.modal-head h3 {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.modal-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-close {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+}
+
+.btn-close:hover {
+    border-color: var(--red-border);
+    color: var(--red-text);
+    background: var(--red-bg);
+}
+
+.modal-body {
+    padding: 18px 20px 22px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* Status Stepper */
+.status-stepper {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.step-box {
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.step-box.done {
+    background: var(--emerald-bg);
+    border-color: var(--emerald-border);
+    color: var(--emerald-text);
+}
+
+.step-box.active {
+    background: var(--sky-bg);
+    border-color: var(--sky-border);
+    color: var(--sky-text);
+}
+
+/* Metadata Grid */
+.detail-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+
+.detail-kv {
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+}
+
+.detail-kv span {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 2px;
+}
+
+.detail-kv strong {
+    font-size: 13.5px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--text);
+}
+
+.detail-code {
+    max-height: 260px;
+}
+
+.detail-error {
+    padding: 20px;
+    border-radius: 10px;
+    background: var(--red-bg);
+    border: 1px solid var(--red-border);
+    color: var(--red-text);
+    font-size: 13px;
+    text-align: center;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
 
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse {
