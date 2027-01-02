@@ -57,6 +57,10 @@ public class GradingWorker : BackgroundService
         // Chỉ nhận 1 message mỗi lần chấm xong mới nhận tiếp
         await _channel.BasicQosAsync(prefetchSize: 0, prefetchCount: 1, global: false, cancellationToken: stoppingToken);
 
+        // 1) Quét các bài nộp đang kẹt ở Submitted / Grading khi Worker vừa khởi động lại
+        await SweepPendingSubmissionsAsync(stoppingToken);
+
+        // 2) Bắt đầu lắng nghe queue RabbitMQ cho các bài nộp mới
         var consumer = new AsyncEventingBasicConsumer(_channel);
         consumer.ReceivedAsync += async (_, ea) =>
         {
@@ -65,7 +69,7 @@ public class GradingWorker : BackgroundService
 
         await _channel.BasicConsumeAsync(
             queue: RabbitMqConstants.GradingRequestedQueue,
-            autoAck: false, // Manual Ack để tránh mất bài nếu Worker bị crash giữa chừng
+            autoAck: false,
             consumer: consumer,
             cancellationToken: stoppingToken);
 
@@ -73,6 +77,27 @@ public class GradingWorker : BackgroundService
 
         // Giữ worker chạy cho tới khi bị hủy
         await Task.Delay(Timeout.Infinite, stoppingToken);
+    }
+
+    private async Task SweepPendingSubmissionsAsync(CancellationToken stoppingToken)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WorkerDbContext>();
+
+        var pending = await db.Submissions
+            .AsNoTracking()
+            .Where(s => s.Status == SubmissionStatus.Submitted || s.Status == SubmissionStatus.Grading)
+            .Select(s => new { s.Id, s.Content })
+            .ToListAsync(stoppingToken);
+
+        if (pending.Count == 0) return;
+
+        _logger.LogInformation("Phát hiện {Count} bài nộp chưa chấm khi khởi động. Bắt đầu chấm bù...", pending.Count);
+
+        foreach (var item in pending)
+        {
+            await GradeSubmissionAsync(item.Id, item.Content ?? string.Empty, stoppingToken);
+        }
     }
 
     private async Task ProcessMessageAsync(BasicDeliverEventArgs ea, CancellationToken stoppingToken)
@@ -93,73 +118,78 @@ public class GradingWorker : BackgroundService
 
             _logger.LogInformation("Nhận yêu cầu chấm SubmissionId = {SubmissionId}", evt.SubmissionId);
 
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<WorkerDbContext>();
+            await GradeSubmissionAsync(evt.SubmissionId, evt.Content, stoppingToken);
 
-            var submission = await db.Submissions.FirstOrDefaultAsync(s => s.Id == evt.SubmissionId, stoppingToken);
-            if (submission is null)
-            {
-                _logger.LogWarning("Không tìm thấy SubmissionId = {SubmissionId} trong MySQL.", evt.SubmissionId);
-                await _channel.BasicAckAsync(ea.DeliveryTag, multiple: false, cancellationToken: stoppingToken);
-                return;
-            }
-
-            // Idempotency: nếu bài đã chấm xong thì Ack và bỏ qua
-            if (submission.Status == SubmissionStatus.Graded)
-            {
-                _logger.LogInformation("SubmissionId = {SubmissionId} đã được chấm trước đó. Bỏ qua.", evt.SubmissionId);
-                await _channel.BasicAckAsync(ea.DeliveryTag, multiple: false, cancellationToken: stoppingToken);
-                return;
-            }
-
-            // Bước 1: Đánh dấu đang chấm
-            submission.Status = SubmissionStatus.Grading;
-            await db.SaveChangesAsync(stoppingToken);
-
-            // Bước 2: Giả lập thời gian chấm bài (3 giây)
-            await Task.Delay(3000, stoppingToken);
-
-            // Bước 3: Chấm điểm giả lập theo độ dài nội dung
-            var (score, feedback) = SimulateGrading(evt.Content);
-
-            submission.Score = score;
-            submission.Feedback = feedback;
-            submission.Status = SubmissionStatus.Graded;
-            submission.GradedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync(stoppingToken);
-
-            // Bước 4: Phát sự kiện grading.completed sang NotificationService
-            var gradedEvent = new SubmissionGradedEvent(
-                submission.Id,
-                submission.AssignmentId,
-                submission.StudentId,
-                score,
-                feedback,
-                submission.Status,
-                submission.GradedAt.Value
-            );
-
-            var outBody = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(gradedEvent));
-            var properties = new BasicProperties { Persistent = true };
-
-            await _channel.BasicPublishAsync(
-                exchange: string.Empty,
-                routingKey: RabbitMqConstants.GradingCompletedQueue,
-                mandatory: false,
-                basicProperties: properties,
-                body: outBody,
-                cancellationToken: stoppingToken);
-
-            // Bước 5: Chỉ Ack sau khi đã lưu DB và publish xong
+            // Chỉ Ack sau khi đã lưu DB và publish xong
             await _channel.BasicAckAsync(ea.DeliveryTag, multiple: false, cancellationToken: stoppingToken);
-            _logger.LogInformation("Chấm xong SubmissionId = {SubmissionId} | Điểm: {Score}", submission.Id, score);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Lỗi khi xử lý message chấm bài.");
-            // Đưa lại vào queue để thử lại (requeue: true)
             await _channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: true, cancellationToken: stoppingToken);
         }
+    }
+
+    private async Task GradeSubmissionAsync(int submissionId, string content, CancellationToken stoppingToken)
+    {
+        if (_channel is null) return;
+
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WorkerDbContext>();
+
+        var submission = await db.Submissions.FirstOrDefaultAsync(s => s.Id == submissionId, stoppingToken);
+        if (submission is null)
+        {
+            _logger.LogWarning("Không tìm thấy SubmissionId = {SubmissionId} trong MySQL.", submissionId);
+            return;
+        }
+
+        // Idempotency: nếu bài đã chấm xong thì bỏ qua
+        if (submission.Status == SubmissionStatus.Graded)
+        {
+            _logger.LogInformation("SubmissionId = {SubmissionId} đã được chấm trước đó. Bỏ qua.", submissionId);
+            return;
+        }
+
+        // Bước 1: Đánh dấu đang chấm
+        submission.Status = SubmissionStatus.Grading;
+        await db.SaveChangesAsync(stoppingToken);
+
+        // Bước 2: Giả lập thời gian chấm bài (3 giây)
+        await Task.Delay(3000, stoppingToken);
+
+        // Bước 3: Chấm điểm giả lập theo độ dài nội dung
+        var (score, feedback) = SimulateGrading(content);
+
+        submission.Score = score;
+        submission.Feedback = feedback;
+        submission.Status = SubmissionStatus.Graded;
+        submission.GradedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(stoppingToken);
+
+        // Bước 4: Phát sự kiện grading.completed sang NotificationService
+        var gradedEvent = new SubmissionGradedEvent(
+            submission.Id,
+            submission.AssignmentId,
+            submission.StudentId,
+            score,
+            feedback,
+            submission.Status,
+            submission.GradedAt.Value
+        );
+
+        var outBody = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(gradedEvent));
+        var properties = new BasicProperties { Persistent = true };
+
+        await _channel.BasicPublishAsync(
+            exchange: string.Empty,
+            routingKey: RabbitMqConstants.GradingCompletedQueue,
+            mandatory: false,
+            basicProperties: properties,
+            body: outBody,
+            cancellationToken: stoppingToken);
+
+        _logger.LogInformation("Chấm xong SubmissionId = {SubmissionId} | Điểm: {Score}", submission.Id, score);
     }
 
     private static (decimal Score, string Feedback) SimulateGrading(string content)
